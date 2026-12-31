@@ -26,7 +26,9 @@ function crear() {
   const libro = { getSheetByName: n => hojas[n] || null, insertSheet: n => (hojas[n] = new Hoja()) };
   const fmt = (d, tz, f) => { const p = n => String(n).padStart(2, '0'); const dia = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; return f.length > 10 ? `${dia} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` : dia; };
   const g = {
-    console, SpreadsheetApp: { getActiveSpreadsheet: () => libro, flush() {} },
+    console, SpreadsheetApp: { getActiveSpreadsheet: () => libro, flush() {}, getUi() { if (g.enWeb) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.'); return {}; } },
+    HtmlService: { createHtmlOutputFromFile(n) { return this.createHtmlOutput(fs.readFileSync(path.join(__dirname, `../google-script/${n}.html`), 'utf8')); },
+      createHtmlOutput: t => ({ t, getContent() { return t; }, setTitle() { return this; }, addMetaTag(n, c) { this.meta = c; return this; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     Utilities: { getUuid: () => crypto.randomUUID(), formatDate: fmt }, Session: { getScriptTimeZone: () => 'x' },
@@ -51,6 +53,15 @@ function sembrar(s) {
 function servir(s, puerto) {
   const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
   const srv = http.createServer((q, r) => {
+    if (q.url === '/google') { // imita la página de Google: marcos aislados de otro origen y sin permiso de cámara
+      r.setHeader('Content-Type', 'text/html');
+      return r.end(`<meta name="viewport" content="width=device-width"><style>*{margin:0}iframe{border:0;width:100vw;height:100vh;display:block}</style><iframe sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts" src="http://127.0.0.1:${puerto}/interior"></iframe>`);
+    }
+    if (q.url === '/interior') {
+      const puente = `<script>window.google={script:{run:(()=>{const c=(ok,no)=>({withSuccessHandler:f=>c(f,no),withFailureHandler:f=>c(ok,f),atender:t=>{fetch('/exec',{method:'POST',body:t}).then(r=>r.text()).then(ok,no)}});return c()})()}}</script>`;
+      r.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return r.end(s.g.doGet().t.replace('<head>', () => '<head>' + puente));
+    }
     if (q.method === 'POST') { let b = ''; q.on('data', x => b += x).on('end', () => { r.setHeader('Content-Type', 'application/json'); r.end(s.g.doPost({ postData: { contents: b } }).t); }); return; }
     const ruta = q.url.split('?')[0].replace(/^\/$/, '/index.html');
     if (ruta === '/config.js' && s) { r.setHeader('Content-Type', 'text/javascript'); return r.end(`window.CONFIG={servidor:${JSON.stringify(srv.demo ? '' : `http://localhost:${puerto}/exec`)},colegio:'Colegio de prueba'}`); }

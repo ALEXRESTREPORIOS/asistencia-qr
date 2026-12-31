@@ -3,7 +3,9 @@
    de modo que escanear nunca espera a la red ni se pierde si no hay señal. */
 
 const SERVIDOR = (window.CONFIG.servidor || '').trim();
-const DEMO = !SERVIDOR;
+// Dentro de Google Apps Script la página habla con el servidor por google.script.run.
+const EN_GOOGLE = !!(window.google && google.script && google.script.run);
+const DEMO = !SERVIDOR && !EN_GOOGLE;
 const raiz = document.getElementById('app');
 
 /* ---------- Utilidades ---------- */
@@ -45,8 +47,9 @@ const guardado = {
   leer(k, defecto) {
     try { return JSON.parse(localStorage.getItem(PRE + k)) ?? defecto; } catch (_) { return defecto; }
   },
-  poner(k, v) { localStorage.setItem(PRE + k, JSON.stringify(v)); },
-  quitar(k) { localStorage.removeItem(PRE + k); }
+  // Si el navegador no deja guardar, la aplicación sigue funcionando en memoria.
+  poner(k, v) { try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch (_) {} },
+  quitar(k) { try { localStorage.removeItem(PRE + k); } catch (_) {} }
 };
 let sesion = guardado.leer('sesion', null); // {usuario, clave}
 let datos = null;                           // {docente, clases, estudiantes}
@@ -86,17 +89,28 @@ const DATOS_DEMO = () => {
 
 /* ---------- Comunicación con el servidor ---------- */
 
+function pedirEnGoogle(texto) {
+  return new Promise((ok, no) => {
+    if (!navigator.onLine) return no(new Error('sin red'));
+    setTimeout(() => no(new Error('tiempo')), 40000);
+    google.script.run.withSuccessHandler(t => ok(JSON.parse(t))).withFailureHandler(no).atender(texto);
+  });
+}
 async function pedir(accion, extra) {
   const control = new AbortController();
   const reloj = setTimeout(() => control.abort(), 40000);
+  const cuerpo = JSON.stringify({ accion, usuario: sesion.usuario, clave: sesion.clave, ...extra });
   let r;
   try {
+    if (EN_GOOGLE) r = await pedirEnGoogle(cuerpo);
+    else {
     // text/plain evita la consulta previa CORS, que Apps Script no responde.
     const resp = await fetch(SERVIDOR, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: control.signal,
-      body: JSON.stringify({ accion, usuario: sesion.usuario, clave: sesion.clave, ...extra })
+      body: cuerpo
     });
     r = await resp.json();
+    }
   } catch (_) {
     throw Object.assign(new Error('No hay conexión con el servidor'), { codigo: 'red' });
   } finally { clearTimeout(reloj); }
@@ -203,19 +217,18 @@ function alLeer(texto) {
   ultimaLectura = { codigo, t };
   if (repetido) return;
 
+  const r = registrar(codigo);
+  mostrar(r.tipo, r.titulo, r.detalle); tono(r.tipo !== 'no');
+  if (r.tipo === 'si') refrescarLista();
+}
+function registrar(codigo) {
   const est = datos.estudiantes.find(e => e.codigo === codigo);
-  const previa = est && marcasDe(vista.fecha, vista.clase.id)[codigo];
-  if (!est) {
-    mostrar('no', 'Código no reconocido', 'No está en las listas de sus grupos'); tono(false);
-  } else if (est.grupo !== vista.clase.grupo) {
-    mostrar('no', est.nombre, `Es del grupo ${est.grupo}. No se registró.`); tono(false);
-  } else if (previa) {
-    mostrar('ya', est.nombre, `Ya estaba registrado a las ${hora12(previa.hora)}`); tono(true);
-  } else {
-    anotar('marcar', vista.clase, codigo, 'qr');
-    mostrar('si', est.nombre, `Presente, ${hora12(horaAhora())}`); tono(true);
-    refrescarLista();
-  }
+  if (!est) return { tipo: 'no', titulo: 'Código no reconocido', detalle: 'No está en las listas de sus grupos' };
+  if (est.grupo !== vista.clase.grupo) return { tipo: 'no', titulo: est.nombre, detalle: `Es del grupo ${est.grupo}. No se registró.` };
+  const previa = marcasDe(vista.fecha, vista.clase.id)[codigo];
+  if (previa) return { tipo: 'ya', titulo: est.nombre, detalle: `Ya estaba registrado a las ${hora12(previa.hora)}` };
+  anotar('marcar', vista.clase, codigo, 'qr');
+  return { tipo: 'si', titulo: est.nombre, detalle: `Presente, ${hora12(horaAhora())}` };
 }
 function mostrar(tipo, titulo, detalle) {
   const el = document.getElementById('resultado');
@@ -239,9 +252,81 @@ function tono(bien) {
   o.start(t); o.stop(t + 0.4);
 }
 
+/* ---------- Leer desde una foto ----------
+   Para cuando no se permite el video en vivo, como ocurre dentro de Google Apps Script.
+   Una foto puede traer varios carnés. */
+
+const selectorFoto = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: alTomarFoto });
+selectorFoto.setAttribute('capture', 'environment');
+document.body.append(selectorFoto);
+
+async function alTomarFoto() {
+  const archivo = selectorFoto.files[0];
+  selectorFoto.value = '';
+  if (!archivo || vista.nombre !== 'clase' || !vista.enVivo) return;
+  if (vista.fecha !== hoy()) return verClase(vista.clase);
+  const estaVista = vista;
+  mostrar('', 'Leyendo la foto…', '');
+  await new Promise(ok => setTimeout(ok, 50)); // deja pintar el mensaje
+  let codigos = [];
+  try { codigos = await codigosEnFoto(archivo); } catch (_) {}
+  if (vista !== estaVista) return;
+  if (!codigos.length) {
+    mostrar('no', 'No se vio ningún código', 'Tome la foto más cerca, con buena luz y sin que se mueva.');
+    return tono(false);
+  }
+  const rs = codigos.map(registrar);
+  if (rs.length === 1) mostrar(rs[0].tipo, rs[0].titulo, rs[0].detalle);
+  else {
+    const n = t => rs.filter(x => x.tipo === t).length, malos = rs.filter(x => x.tipo === 'no');
+    mostrar(malos.length ? 'no' : n('si') ? 'si' : 'ya', `Registrados: ${n('si')} de ${rs.length} carnés`,
+      [n('ya') && `Ya estaban: ${n('ya')}`, ...malos.map(x => `${x.titulo}: ${x.detalle}`)].filter(Boolean).join('. '));
+  }
+  tono(!rs.some(x => x.tipo === 'no'));
+  refrescarLista();
+}
+
+async function codigosEnFoto(archivo) {
+  const url = URL.createObjectURL(archivo), img = new Image(), hallados = new Set();
+  try {
+    img.src = url;
+    await img.decode();
+    if (window.BarcodeDetector) {
+      try { for (const c of await new BarcodeDetector({ formats: ['qr_code'] }).detect(img)) hallados.add(c.rawValue.trim()); } catch (_) {}
+      if (hallados.size) return [...hallados];
+    }
+    const lienzo = document.createElement('canvas'), ctx = lienzo.getContext('2d', { willReadFrequently: true });
+    // jsQR ve un código a la vez: se busca en la foto entera y luego por zonas que se
+    // traslapan, tapando cada código encontrado para dar con el siguiente.
+    for (const partes of [1, 2, 3, 4]) {
+      const lado = Math.max(img.naturalWidth, img.naturalHeight), escala = Math.min(1, (partes === 1 ? 900 : 620 * partes) / lado);
+      const w = Math.round(img.naturalWidth * escala), a = Math.round(img.naturalHeight * escala);
+      if (partes > 1 && lado < 620 * (partes - 1)) break;
+      lienzo.width = w; lienzo.height = a;
+      ctx.drawImage(img, 0, 0, w, a);
+      const pasos = partes === 1 ? 1 : partes * 2 - 1;
+      const zw = Math.ceil(w / partes), za = Math.ceil(a / partes);
+      for (let i = 0; i < pasos; i++) for (let j = 0; j < pasos; j++) {
+        const x = Math.min(w - zw, Math.floor(j * zw / 2)), y = Math.min(a - za, Math.floor(i * za / 2));
+        for (let k = 0; k < 8; k++) {
+          const d = ctx.getImageData(x, y, zw, za), c = jsQR(d.data, zw, za, { inversionAttempts: 'dontInvert' });
+          if (!c) break;
+          if (c.data) hallados.add(c.data.trim());
+          const l = c.location, esquinas = [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner];
+          ctx.fillStyle = '#fff'; ctx.beginPath();
+          esquinas.forEach(q => ctx.lineTo(x + q.x, y + q.y));
+          ctx.fill();
+        }
+        await new Promise(ok => setTimeout(ok));
+      }
+    }
+    return [...hallados];
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /* ---------- Cámara ---------- */
 
-const camara = { flujo: null, ronda: 0, pantalla: null };
+const camara = { flujo: null, ronda: 0, pantalla: null, foto: false };
 function apagarCamara() {
   camara.ronda++;
   if (camara.flujo) camara.flujo.getTracks().forEach(p => p.stop());
@@ -253,10 +338,21 @@ async function encenderCamara() {
   const ronda = camara.ronda, caja = document.getElementById('camara');
   if (!caja) return;
   const vigente = () => ronda === camara.ronda;
-  const mensaje = (texto, conBoton) => caja.replaceChildren(h('div', { className: 'mensaje' }, h('p', {}, texto),
-    conBoton && h('button', { onclick: encenderCamara }, 'Intentar de nuevo')));
-  if (!navigator.mediaDevices) {
-    return mensaje('La cámara solo funciona si la aplicación se abre con una dirección https. Puede marcar a mano en la lista.');
+  const mensaje = texto => caja.replaceChildren(h('div', { className: 'mensaje' }, h('p', {}, texto)));
+  const modoFoto = (texto, reintento) => {
+    camara.foto = true;
+    caja.classList.add('foto');
+    caja.replaceChildren(h('div', { className: 'mensaje' },
+      h('button', { className: 'tomar', onclick() { prepararAudio(); selectorFoto.click(); } }, 'Tomar foto de los carnés'),
+      h('p', {}, texto), reintento && h('button', { className: 'video', onclick() { camara.foto = false; encenderCamara(); } }, 'Probar con video')));
+    const res = document.getElementById('resultado');
+    if (!res.className.includes(' ')) res.replaceChildren(h('span', {}, 'Puede poner varios carnés juntos sobre una mesa.'));
+  };
+  if (camara.foto) return modoFoto('En una sola foto caben varios carnés.', true);
+  caja.classList.remove('foto');
+  const politica = document.permissionsPolicy || document.featurePolicy;
+  if (!navigator.mediaDevices || (politica && politica.allowsFeature && !politica.allowsFeature('camera'))) {
+    return modoFoto('Aquí no se permite el video en vivo. En una sola foto caben varios carnés.');
   }
   mensaje('Abriendo la cámara. Si el teléfono pide permiso, toque Permitir.');
   let flujo;
@@ -265,9 +361,9 @@ async function encenderCamara() {
       audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
     });
   } catch (e) {
-    if (vigente()) mensaje(e.name === 'NotAllowedError'
-      ? 'El navegador tiene bloqueada la cámara. Permítala en los ajustes del sitio e intente de nuevo.'
-      : 'No se pudo abrir la cámara. Cierre otras aplicaciones que la usen e intente de nuevo.', true);
+    if (vigente()) modoFoto(e.name === 'NotAllowedError'
+      ? 'El video en vivo está bloqueado. En una sola foto caben varios carnés.'
+      : 'No se pudo abrir el video. En una sola foto caben varios carnés.', true);
     return;
   }
   if (!vigente()) return flujo.getTracks().forEach(p => p.stop());
@@ -395,8 +491,14 @@ function verClases() {
       !filas.length && h('p', { className: 'vacio' }, 'No tiene clases asignadas. Pida que las agreguen en la hoja “Clases”.'),
       datos.estudiantes.length > 0 && h('button', { onclick: () => verCarnes() }, 'Ver e imprimir carnés QR')));
 }
+// Sin confirm(): algunos navegadores lo bloquean dentro de la página de Google.
+let avisoSalida = 0;
 function salir() {
-  if (cola.length && !confirm(`Hay ${cola.length} marcas por enviar. Quedan en este teléfono y se envían cuando usted vuelva a entrar aquí. ¿Salir?`)) return;
+  if (cola.length && Date.now() - avisoSalida > 6000) {
+    avisoSalida = Date.now();
+    sincronizar();
+    return aviso(`Hay ${cola.length} marcas por enviar. Espere un momento, o toque Salir otra vez.`);
+  }
   cerrarSesion();
   verEntrada();
 }
@@ -483,7 +585,7 @@ function verCarnes(grupo) {
 
 /* ---------- Inicio ---------- */
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!EN_GOOGLE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (sesion) cargarUsuario();
 if (sesion && datos) {

@@ -61,3 +61,12 @@ test('resumen de asistencia', () => {
   s.g.actualizarResumen();
   A.deepEqual(s.hojas.Resumen.d.slice(1), [['7A', 'Pérez, Ana', 'Inglés', 2, 2, 0, 100], ['7A', 'Ñáñez, José', 'Inglés', 2, 1, 1, 50]]);
 });
+test('desde la web no se pueden ejecutar las funciones del menú', () => {
+  const { s, como } = armar(); s.g.enWeb = true;
+  for (const f of ['prepararHojas', 'generarFaltantes', 'actualizarResumen']) A.throws(() => s.g[f](), /getUi/);
+  A.equal(como('marta', 'entrar').ok, true);
+});
+test('la página lleva el nombre del colegio', () => {
+  const { s } = armar(); s.g.COLEGIO = 'I. E. "La Paz" $& </script>';
+  const t = s.g.doGet().t; A.ok(t.includes('"I. E. \\"La Paz\\" $& \\u003c/script>"')); A.ok(!t.includes('__COLEGIO__'));
+});

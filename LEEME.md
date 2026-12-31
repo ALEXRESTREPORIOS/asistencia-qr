@@ -1,4 +1,6 @@
-# Asistencia QR
+# Asistencia QR (página en GitHub Pages)
+
+> ¿Prefiere tener todo en Google? Vea [google-script/LEEME.md](google-script/LEEME.md).
 
 El docente abre la aplicación en su teléfono, elige la clase y escanea el carné de cada
 estudiante. Queda guardada la hora de entrada. El mismo carné sirve en todas las clases del día.
@@ -15,7 +17,7 @@ tómeles una foto con el teléfono y muéstrela a la cámara.
 
 1. Cree una hoja nueva en Google Sheets con la cuenta que administrará la información.
 2. Menú **Extensiones > Apps Script**. Borre lo que aparece, pegue todo el contenido de
-   `servidor/Codigo.gs` y guarde.
+   `servidor/Codigo.gs`, cambie `COLEGIO` por el nombre de su colegio y guarde.
 3. En **Configuración del proyecto** (el engranaje), revise que la zona horaria sea la suya.
 4. Recargue la hoja. Aparece el menú **Asistencia QR**. Elija **1. Preparar hojas** y acepte
    los permisos. Es su propio programa, por eso Google avisa que no está verificado:
@@ -94,4 +96,5 @@ grupo e imprima. Cada carné tiene el tamaño de una tarjeta bancaria.
 ## Pruebas (para programadores)
 
 `node --test pruebas/servidor.test.js` y `node pruebas/app.e2e.js <carpeta temporal>`.
+La versión de Google se prueba con `node pruebas/google.e2e.js <carpeta temporal>`.
 Usan una imitación de Google Sheets. Librerías incluidas: jsQR (Apache 2.0) y qrcode-generator (MIT).

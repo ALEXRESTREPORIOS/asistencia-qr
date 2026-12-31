@@ -58,7 +58,7 @@ for q in json.load(open(T+'/qr.json')):
 
   // Marca a mano y corrección (con la cámara tapada para que no vuelva a leer)
   await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError')); });
-  await p.getByRole('button', { name: /Inglés.*7B/ }).click(); await p.getByText('tiene bloqueada la cámara').waitFor();
+  await p.getByRole('button', { name: /Inglés.*7B/ }).click(); await p.getByText('El video en vivo está bloqueado').waitFor();
   await p.getByRole('button', { name: /Presentes/ }).click(); await p.getByRole('button', { name: /Quitar a Zapata/ }).click();
   await hasta(() => !reg().some(r => r.includes('Zapata')), 'quitar');
   await p.getByRole('button', { name: /Faltan/ }).click(); await p.getByRole('button', { name: /Marcar presente a Zapata/ }).click();

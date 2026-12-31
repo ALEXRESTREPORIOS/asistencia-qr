@@ -2,6 +2,8 @@
  * Asistencia QR - servidor sobre Google Sheets.
  * Se pega en la hoja: Extensiones > Apps Script. Ver LEEME.md.
  */
+var COLEGIO = 'Asistencia QR'; // nombre que aparece en la aplicación y en los carnés
+
 var HOJAS = {
   Estudiantes: ['Código', 'Nombre completo', 'Grupo'],
   Docentes: ['Usuario', 'Nombre', 'Clave', 'Rol'],
@@ -23,6 +25,7 @@ function onOpen() {
 }
 
 function prepararHojas() {
+  soloDesdeLaHoja_();
   var libro = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(HOJAS).forEach(function (nombre) {
     if (libro.getSheetByName(nombre)) return; // nunca toca una hoja que ya existe
@@ -36,6 +39,7 @@ function prepararHojas() {
 
 /** Rellena solo las celdas vacías: un código ya impreso en un carné no cambia. */
 function generarFaltantes() {
+  soloDesdeLaHoja_();
   completar_('Estudiantes', 1, 2, 'E', 10);
   completar_('Docentes', 3, 1, '', 8);
 }
@@ -71,6 +75,7 @@ function aleatorio_(largo) {
 
 /** Una clase cuenta como dictada el día en que tiene al menos un registro. */
 function actualizarResumen() {
+  soloDesdeLaHoja_();
   var libro = SpreadsheetApp.getActiveSpreadsheet();
   var dictadas = {}, asistio = {}, materias = {};
   leer_('Registros').forEach(function (r) {
@@ -99,20 +104,33 @@ function actualizarResumen() {
 
 /* ---------- Peticiones de la aplicación ---------- */
 
+/** Entrega la aplicación si el proyecto tiene el archivo Index (versión solo Google). */
 function doGet() {
-  return json_({ ok: true, mensaje: 'Servidor de Asistencia QR funcionando' });
+  var html;
+  try { html = HtmlService.createHtmlOutputFromFile('Index').getContent(); }
+  catch (e) { return json_({ ok: true, mensaje: 'Servidor de Asistencia QR funcionando' }); }
+  var nombre = JSON.stringify(COLEGIO).replace(/</g, '\\u003c');
+  return HtmlService.createHtmlOutput(html.replace('"__COLEGIO__"', function () { return nombre; }))
+    .setTitle(COLEGIO)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
+/** Peticiones desde la aplicación alojada en otra dirección. */
 function doPost(e) {
+  return ContentService.createTextOutput(atender(e.postData.contents)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Peticiones desde la aplicación alojada aquí mismo (google.script.run). */
+function atender(texto) {
   try {
-    var p = JSON.parse(e.postData.contents);
+    var p = JSON.parse(texto);
     var docente = autenticar_(p.usuario, p.clave);
     var acciones = { entrar: entrar_, sincronizar: sincronizar_, consultar: consultar_ };
     if (!Object.prototype.hasOwnProperty.call(acciones, p.accion)) throw falla_('peticion', 'Acción desconocida');
-    return json_({ ok: true, datos: acciones[p.accion](docente, p) });
+    return JSON.stringify({ ok: true, datos: acciones[p.accion](docente, p) });
   } catch (error) {
     if (!error.codigo) console.error(error);
-    return json_({
+    return JSON.stringify({
       ok: false,
       codigo: error.codigo || 'interno',
       error: error.codigo ? error.message : 'Error del servidor. Intente de nuevo.'
@@ -248,6 +266,9 @@ function consultar_(docente, p) {
 }
 
 /* ---------- Utilidades ---------- */
+
+/** Las funciones del menú no deben poder llamarse desde la página web: ahí getUi() falla. */
+function soloDesdeLaHoja_() { SpreadsheetApp.getUi(); }
 
 /** Lee como texto y sin espacios sobrantes, para que "7A " y "7A" sean el mismo grupo. */
 function leer_(nombre) {
