@@ -2,7 +2,7 @@
  * Asistencia QR - servidor sobre Google Sheets.
  * Se pega en la hoja: Extensiones > Apps Script. Ver LEEME.md.
  */
-var COLEGIO = 'Asistencia QR'; // nombre que aparece en la aplicación y en los carnés
+var COLEGIO = 'Corporación Educativa Adventista'; // nombre que aparece en la aplicación y en los carnés
 
 var HOJAS = {
   Estudiantes: ['Código', 'Nombre completo', 'Grupo'],
@@ -125,7 +125,7 @@ function atender(texto) {
   try {
     var p = JSON.parse(texto);
     var docente = autenticar_(p.usuario, p.clave);
-    var acciones = { entrar: entrar_, sincronizar: sincronizar_, consultar: consultar_ };
+    var acciones = { entrar: entrar_, sincronizar: sincronizar_, consultar: consultar_, informe: informe_ };
     if (!Object.prototype.hasOwnProperty.call(acciones, p.accion)) throw falla_('peticion', 'Acción desconocida');
     return JSON.stringify({ ok: true, datos: acciones[p.accion](docente, p) });
   } catch (error) {
@@ -153,10 +153,10 @@ function autenticar_(usuario, clave) {
     throw falla_('credenciales', 'Usuario o clave incorrectos');
   }
   if (fallos) cache.remove(llave);
-  return { usuario: usuario, nombre: fila[1] || fila[0], coordinador: /^coordinador/i.test(fila[3]) };
+  return { usuario: usuario, nombre: fila[1] || fila[0], coordinador: /^(coordinador|admin)/i.test(fila[3]) };
 }
 
-/** El coordinador ve todas las clases; el docente, solo las suyas. */
+/** El administrador (o coordinador) ve todas las clases; el docente, solo las suyas. */
 function clasesDe_(docente) {
   var vistas = {};
   return leer_('Clases').filter(function (c) {
@@ -263,6 +263,32 @@ function consultar_(docente, p) {
     }
   });
   return { marcas: marcas };
+}
+
+/**
+ * Cuenta las asistencias de un mes. El docente recibe solo sus clases; el administrador, todas.
+ * Un día cuenta como clase dictada si tuvo al menos un registro.
+ */
+function informe_(docente, p) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.mes)) throw falla_('peticion', 'Mes no válido');
+  var mias = {}, clases = {};
+  clasesDe_(docente).forEach(function (c) { mias[c.id] = true; });
+  registrosDesde_(p.mes + '-01').forEach(function (r) {
+    var d = r.datos, id = idClase_(d[R.materia], d[R.grupo]);
+    if (d[R.fecha].slice(0, 7) !== p.mes || !(docente.coordinador || mias[id])) return;
+    var c = clases[id] = clases[id] || { materia: d[R.materia], grupo: d[R.grupo], dias: {}, vistos: {}, asistencias: {} };
+    c.dias[d[R.fecha]] = true;
+    var k = d[R.fecha] + '|' + d[R.codigo];
+    if (c.vistos[k]) return;
+    c.vistos[k] = true;
+    c.asistencias[d[R.codigo]] = (c.asistencias[d[R.codigo]] || 0) + 1;
+  });
+  return {
+    clases: Object.keys(clases).map(function (id) {
+      var c = clases[id];
+      return { id: id, materia: c.materia, grupo: c.grupo, dias: Object.keys(c.dias).length, asistencias: c.asistencias };
+    })
+  };
 }
 
 /* ---------- Utilidades ---------- */

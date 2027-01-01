@@ -7,8 +7,8 @@ estudiante. Queda guardada la hora de entrada. El mismo carné sirve en todas la
 
 ## Probarla ya (sin instalar nada)
 
-Abra `app/index.html` en un computador con cámara, usando Chrome. Entra en modo
-demostración, con estudiantes inventados. En "Ver e imprimir carnés QR" hay códigos:
+Agregue `?demo` al final de la dirección de la aplicación. Entra en modo demostración,
+con estudiantes inventados, sin tocar sus datos. En "Ver e imprimir carnés QR" hay códigos:
 tómeles una foto con el teléfono y muéstrela a la cámara.
 
 ## Instalación (una sola vez)
@@ -27,7 +27,7 @@ tómeles una foto con el teléfono y muéstrela a la cámara.
 | Hoja | Qué escribir |
 |---|---|
 | Estudiantes | Nombre completo y Grupo. Deje vacío el Código. |
-| Docentes | Usuario (corto, sin espacios) y Nombre. Deje vacía la Clave. En Rol escriba `coordinador` solo a quien deba ver todas las clases. |
+| Docentes | Usuario (corto, sin espacios) y Nombre. Deje vacía la Clave. En Rol escriba `administrador` solo a quien deba ver todas las clases y el informe mensual. |
 | Clases | Una fila por cada clase: Usuario del docente, Materia y Grupo. |
 
 6. Menú **Asistencia QR > 2. Generar códigos y claves faltantes**.
@@ -65,7 +65,7 @@ Envíe la dirección a los docentes. Cada uno la abre, entra con su usuario y cl
 
 ### 4. Los carnés
 
-Desde un computador, entre como coordinador, abra **Ver e imprimir carnés QR**, elija el
+Desde un computador, entre como administrador, abra **Ver e imprimir carnés QR**, elija el
 grupo e imprima. Cada carné tiene el tamaño de una tarjeta bancaria.
 
 ## Uso diario
@@ -78,6 +78,23 @@ grupo e imprima. Cada carné tiene el tamaño de una tarjeta bancaria.
 - **Ver otro día** consulta fechas anteriores. **Descargar lista** la guarda para Excel.
 - En la hoja, **Actualizar resumen de asistencia** calcula clases dictadas, asistencias, faltas
   y porcentaje por estudiante y materia.
+
+## Informes
+
+- **Informe mensual** (solo administrador): porcentaje general, por grado y por grupo, y los
+  estudiantes que más asisten. Se puede imprimir o descargar para Excel.
+- **Mejor asistencia** (todos los docentes): los 10 primeros de cada una de sus clases.
+- El grado sale del nombre del grupo: `7A`, `7-1` y `701` son de grado 7; `1101`, de 11.
+- El porcentaje compara las asistencias con las posibles (días en que se pasó lista por los
+  estudiantes del grupo). A quien ingresó a mitad de mes le cuentan todos los días del mes.
+
+## Logos
+
+Están en `app/logos`. El del colegio debe llamarse `colegio.png` (cuadrado, fondo transparente,
+unos 500 x 500 píxeles): con **Add file > Upload files** en GitHub aparece solo en la
+aplicación y los carnés. El símbolo de la Iglesia proviene de `alps-library`, la biblioteca de
+diseño de adventistchurch; es una marca registrada y su uso sigue las normas de
+identity.adventist.org.
 
 ## Conviene saber
 

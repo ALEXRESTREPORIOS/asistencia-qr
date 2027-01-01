@@ -51,7 +51,7 @@ function sembrar(s) {
   return { clave, codigo };
 }
 function servir(s, puerto) {
-  const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+  const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
   const srv = http.createServer((q, r) => {
     if (q.url === '/google') { // imita la página de Google: marcos aislados de otro origen y sin permiso de cámara
       r.setHeader('Content-Type', 'text/html');

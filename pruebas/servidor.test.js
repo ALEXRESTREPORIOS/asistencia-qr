@@ -70,3 +70,13 @@ test('la página lleva el nombre del colegio', () => {
   const { s } = armar(); s.g.COLEGIO = 'I. E. "La Paz" $& </script>';
   const t = s.g.doGet().t; A.ok(t.includes('"I. E. \\"La Paz\\" $& \\u003c/script>"')); A.ok(!t.includes('__COLEGIO__'));
 });
+test('informe mensual: días, alcance por docente y duplicados', () => {
+  const { s, como, codigo } = armar(), h = s.hojas.Registros, a = codigo(0), b = codigo(1);
+  const f = (fecha, m, c) => [fecha, '08:00:00', '7A', m, c, 'x', 'y', 'QR', fecha + ' 08:00:00'];
+  const filas = [f('2026-02-27', 'Inglés', a), f('2026-03-02', 'Inglés', a), f('2026-03-02', 'Inglés', a), f('2026-03-02', 'Inglés', b), f('2026-03-09', 'Inglés', a), f('2026-03-09', 'Matemática', b), f('2026-04-01', 'Inglés', b)];
+  h.getRange(2, 1, filas.length, 9).setValues(filas);
+  A.deepEqual(como('marta', 'informe', { mes: '2026-03' }).datos.clases, [{ id: 'Inglés|7A', materia: 'Inglés', grupo: '7A', dias: 2, asistencias: { [a]: 2, [b]: 1 } }]);
+  A.equal(como('coord', 'informe', { mes: '2026-03' }).datos.clases.length, 2);
+  A.equal(como('marta', 'informe', { mes: '2026-13' }).codigo, 'peticion');
+  s.hojas.Docentes.d[3][3] = 'Administrador'; A.equal(como('coord', 'entrar').datos.docente.coordinador, true);
+});

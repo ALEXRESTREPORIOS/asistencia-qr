@@ -75,9 +75,27 @@ for q in json.load(open(T+'/qr.json')):
   A.deepEqual(p.errores, []);
 
   // Demostración, abierta como archivo
-  const [c3, z] = await nuevo(); await z.goto('file://' + path.resolve(__dirname, '../app/index.html'));
+  const [c3, z] = await nuevo(); await z.goto('file://' + path.resolve(__dirname, '../app/index.html') + '?demo');
   await z.getByRole('button', { name: 'Entrar a la demostración' }).click(); await z.screenshot({ path: `${T}/5-demo.png` });
   await z.getByRole('button', { name: /Español/ }).click(); await z.getByRole('button', { name: /Marcar presente a Acosta/ }).click(); await z.getByText('Presentes (1)').waitFor();
   await z.screenshot({ path: `${T}/6-demo-clase.png` }); A.deepEqual(z.errores, []); console.log('ok demostración'); await c3.close();
+
+  // Informes: administrador y docente, con datos del mes
+  const H = s.hojas.Registros, mes = new Date().toISOString().slice(0, 7), A7 = [codigo(0), codigo(1)], L = codigo(2);
+  const fila = (dia, m, g, c) => [`${mes}-${dia}`, '08:00:00', g, m, c, 'x', 'y', 'QR', `${mes}-28 08:00:00`];
+  H.d = [H.d[0], fila('01', 'Inglés', '7A', A7[0]), fila('01', 'Inglés', '7A', A7[1]), fila('02', 'Inglés', '7A', A7[0]), fila('01', 'Inglés', '7B', L)];
+  const [c4, a] = await nuevo(); await entrar(a, 'coord'); await a.screenshot({ path: `${T}/7-inicio.png` });
+  await a.evaluate(() => scrollTo(0, 100)); await a.waitForTimeout(100);
+  const capas = await a.evaluate(() => [...document.querySelectorAll('.portada [data-p]')].map(x => x.style.transform)); A.ok(new Set(capas).size >= 3, 'capas a distinta velocidad ' + capas);
+  await a.getByRole('button', { name: /Informe mensual/ }).click(); await a.getByText('Asistencia por grado').waitFor();
+  const t = (await a.locator('.informe').innerText()).replace(/\s+/g, ' '); A.match(t, /^80 %/); A.match(t, /Grado 7 80 % 7A 75 % 7B 100 %/);
+  await a.locator('.tarjeta select').selectOption('Inglés|7A'); A.match((await a.locator('.top').innerText()).replace(/\s+/g, ' '), /1 Pérez, Ana 7A, 2 de 2 clases 100 % 2 Ñáñez, José 7A, 1 de 2 clases 50 %/);
+  const [inf] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: 'Descargar detalle' }).click()]); A.match(fs.readFileSync(await inf.path(), 'utf8'), /"7";"7A";"Inglés";"Ñáñez, José";"2";"1";"1";"50"/);
+  A.deepEqual(await a.evaluate(() => ['7A', '701', '1101', '11-2', '6°B', 'Sexto A', 'Transición', '10'].map(gradoDe)), ['7', '7', '11', '11', '6', 'Sexto', 'Transición', '10']);
+  await a.getByRole('button', { name: 'Volver' }).click(); await a.getByRole('button', { name: 'Salir' }).click(); await a.getByLabel('Usuario').fill('pedro'); await a.getByLabel('Clave').fill(clave('pedro')); await a.getByRole('button', { name: 'Entrar' }).click();
+  await a.getByRole('button', { name: /Mejor asistencia/ }).click(); await a.getByText('No hay asistencias registradas').waitFor(); await a.getByRole('button', { name: 'Volver' }).click(); A.equal(await a.getByText('Informe mensual').count(), 0);
+  A.deepEqual(a.errores, []); await c4.close(); console.log('ok informes');
+  const [c5, y] = await nuevo(); await y.goto('http://localhost:8123/?demo'); await y.getByRole('button', { name: 'Entrar a la demostración' }).click(); await y.getByRole('button', { name: /Informe mensual/ }).click(); await y.getByText('Los que más asisten').waitFor(); await y.waitForTimeout(500);
+  await y.screenshot({ path: `${T}/8-informe.png`, fullPage: true }); await y.pdf({ path: `${T}/informe.pdf`, preferCSSPageSize: true }); await c5.close();
   await nav.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

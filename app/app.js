@@ -5,7 +5,10 @@
 const SERVIDOR = (window.CONFIG.servidor || '').trim();
 // Dentro de Google Apps Script la página habla con el servidor por google.script.run.
 const EN_GOOGLE = !!(window.google && google.script && google.script.run);
-const DEMO = !SERVIDOR && !EN_GOOGLE;
+// Agregar ?demo a la dirección abre la demostración aunque haya servidor.
+const DEMO = !EN_GOOGLE && (!SERVIDOR || /[?&]demo\b/.test(location.search));
+const COLEGIO = window.CONFIG.colegio || 'Asistencia QR';
+const LOGOS = { iglesia: 'logos/iglesia.svg', iglesiaBlanco: 'logos/iglesia-blanco.svg', colegio: 'logos/colegio.png', ...window.CONFIG.logos };
 const raiz = document.getElementById('app');
 
 /* ---------- Utilidades ---------- */
@@ -14,7 +17,7 @@ function h(tipo, props, ...hijos) {
   const el = document.createElement(tipo);
   for (const [k, v] of Object.entries(props || {})) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k in el && k !== 'list') el[k] = v;
+    else if (k in el && k !== 'list' && k !== 'style') el[k] = v;
     else el.setAttribute(k, v);
   }
   el.append(...hijos.flat().filter(x => x != null && x !== false));
@@ -39,6 +42,40 @@ function aviso(texto) {
   clearTimeout(relojAviso);
   relojAviso = setTimeout(() => el.classList.remove('ver'), 4500);
 }
+
+/** Si el archivo del logo no existe, simplemente no aparece. */
+function logo(cual, clase, p) {
+  if (!LOGOS[cual]) return null;
+  const img = h('img', { src: LOGOS[cual], alt: '', className: `logo ${clase}`, onerror() { img.remove(); } });
+  if (p) img.dataset.p = p;
+  return img;
+}
+
+/* ---------- Efecto parallax ----------
+   Cada capa con data-p se desplaza a su propia velocidad al bajar la página o mover el ratón. */
+
+const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+const raton = { x: 0, y: 0 };
+document.body.prepend(h('div', { id: 'fondo', 'aria-hidden': 'true' },
+  logo('iglesia', 'f-iglesia', '-0.28'), logo('colegio', 'f-colegio', '-0.5'),
+  h('i', { className: 'marca m1' }), h('i', { className: 'marca m2' })));
+document.querySelector('.m1').dataset.p = '-0.75';
+document.querySelector('.m2').dataset.p = '-0.15';
+let cuadro = 0;
+function moverCapas() {
+  cuadro = 0;
+  for (const el of document.querySelectorAll('[data-p]')) {
+    const p = quieto.matches ? 0 : Number(el.dataset.p);
+    el.style.transform = `translate3d(${(raton.x * p * 40).toFixed(1)}px, ${(scrollY * p + raton.y * p * 40).toFixed(1)}px, 0)`;
+  }
+}
+const pedirCuadro = () => { cuadro = cuadro || requestAnimationFrame(moverCapas); };
+addEventListener('scroll', pedirCuadro, { passive: true });
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  raton.x = e.clientX / innerWidth - 0.5; raton.y = e.clientY / innerHeight - 0.5;
+  pedirCuadro();
+}, { passive: true });
 
 /* ---------- Datos guardados en el teléfono ---------- */
 
@@ -81,7 +118,7 @@ const DATOS_DEMO = () => {
   const est = (l, g) => l.map((nombre, i) => ({ codigo: `EDEMO${g}${dos(i + 1)}`, nombre, grupo: g }));
   const cl = (materia, grupo) => ({ id: `${materia}|${grupo}`, materia, grupo });
   return {
-    docente: { nombre: 'Docente de prueba', coordinador: false },
+    docente: { nombre: 'Docente de prueba', coordinador: true },
     clases: [cl('Inglés', '7A'), cl('Matemática', '7A'), cl('Español', '7A'), cl('Inglés', '7B')],
     estudiantes: [...est(n7a, '7A'), ...est(n7b, '7B')]
   };
@@ -420,11 +457,15 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Pantallas ---------- */
 
+const PROFUNDIDAD = { entrada: 0, clases: 1, clase: 2, carnes: 2, informes: 2, top: 2 };
 function pantalla(nueva, ...contenido) {
   apagarCamara();
+  const salto = PROFUNDIDAD[nueva.nombre] - PROFUNDIDAD[vista.nombre];
+  raiz.className = salto > 0 ? 'entra' : salto < 0 ? 'vuelve' : '';
   vista = nueva;
   raiz.replaceChildren(...contenido.filter(Boolean));
   scrollTo(0, 0);
+  moverCapas();
 }
 function barra(titulo, sub, volver, accion) {
   return h('header', { className: 'no-imprimir' },
@@ -448,6 +489,13 @@ function pintarEstado() {
   el.hidden = !t;
 }
 
+function portada(titulo, sub, clase, accion) {
+  return h('section', { className: `portada ${clase || ''}` },
+    logo('iglesiaBlanco', 'p-iglesia', '0.45'), h('i', { className: 'marca m3', 'data-p': '0.7' }), h('i', { className: 'marca m4', 'data-p': '0.25' }),
+    h('div', { className: 'texto', 'data-p': '0.18' }, logo('colegio', 'p-colegio'),
+      h('h1', {}, titulo), h('p', {}, sub)), accion);
+}
+
 function verEntrada(usuario = '', texto = '') {
   const error = h('p', { className: 'error', role: 'alert' }, texto);
   const u = h('input', { value: usuario, autocomplete: 'username', autocapitalize: 'none', spellcheck: false, required: true });
@@ -469,8 +517,8 @@ function verEntrada(usuario = '', texto = '') {
       boton.disabled = false;
     }
   }
-  pantalla({ nombre: 'entrada' }, h('main', { className: 'entrada' },
-    h('div', {}, h('h1', {}, window.CONFIG.colegio || 'Asistencia QR'),
+  pantalla({ nombre: 'entrada' }, portada(COLEGIO, 'Registro de asistencia', 'alta'), h('main', { className: 'entrada' },
+    h('div', {}, h('h2', {}, 'Bienvenido'),
       h('p', {}, DEMO ? 'Pruebe la aplicación con un grupo inventado.' : 'Tome la asistencia escaneando el carné de cada estudiante.')),
     h('form', { onsubmit: entrar }, !DEMO && [h('label', {}, 'Usuario', u), h('label', {}, 'Clave', c)], error, boton)));
 }
@@ -485,10 +533,14 @@ function verClases() {
       h('span', { className: 'cuenta' }, n ? `${n} de ${lista.length}` : `${lista.length} ${lista.length === 1 ? "estudiante" : "estudiantes"}`));
   });
   pantalla({ nombre: 'clases' },
-    barra(datos.docente.nombre, fechaLarga(f), null, h('button', { onclick: salir }, 'Salir')),
-    lineaEstado(),
-    h('main', { className: 'cuerpo' }, h('h2', {}, '¿Qué clase empieza?'), filas,
+    portada(datos.docente.nombre, `${COLEGIO}\n${fechaLarga(f).replace(/^./, l => l.toUpperCase())}`, '', h('button', { className: 'salir', onclick: salir }, 'Salir')),
+    h('main', { className: 'cuerpo hoja' }, lineaEstado(), h('h2', {}, '¿Qué clase empieza?'), filas,
       !filas.length && h('p', { className: 'vacio' }, 'No tiene clases asignadas. Pida que las agreguen en la hoja “Clases”.'),
+      h('h2', {}, 'Consultar'),
+      datos.docente.coordinador && h('button', { className: 'clase', onclick: () => verInforme('informes') },
+        h('span', {}, h('b', {}, 'Informe mensual'), h('small', {}, 'Porcentaje de asistencia por grado'))),
+      h('button', { className: 'clase', onclick: () => verInforme('top') },
+        h('span', {}, h('b', {}, 'Mejor asistencia'), h('small', {}, 'Los estudiantes que más asisten a cada clase'))),
       datos.estudiantes.length > 0 && h('button', { onclick: () => verCarnes() }, 'Ver e imprimir carnés QR')));
 }
 // Sin confirm(): algunos navegadores lo bloquean dentro de la página de Google.
@@ -552,13 +604,16 @@ function refrescarLista() {
 }
 function descargar() {
   const { clase, fecha } = vista, m = marcasDe(fecha, clase.id);
-  const celda = v => `"${String(v).replace(/"/g, '""')}"`;
   const filas = [['Fecha', 'Materia', 'Grupo', 'Estudiante', 'Asistencia', 'Hora de entrada'],
     ...delGrupo(clase.grupo).map(e => [fecha, clase.materia, clase.grupo, e.nombre,
       m[e.codigo] ? 'Presente' : 'Ausente', m[e.codigo] ? m[e.codigo].hora : ''])];
+  guardarCSV(`asistencia ${clase.materia} ${clase.grupo} ${fecha}.csv`, filas);
+}
+function guardarCSV(nombre, filas) {
+  const celda = v => `"${String(v).replace(/"/g, '""')}"`;
   // Punto y coma y BOM: así lo abre bien Excel en español.
   const url = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.map(celda).join(';')).join('\r\n')], { type: 'text/csv' }));
-  const a = h('a', { href: url, download: `asistencia ${clase.materia} ${clase.grupo} ${fecha}.csv` });
+  const a = h('a', { href: url, download: nombre });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -570,10 +625,12 @@ function verCarnes(grupo) {
   const carnes = delGrupo(grupo).map(e => {
     const qr = qrcode(0, 'M');
     qr.addData(e.codigo); qr.make();
-    const caja = h('div', { className: 'carne' });
-    caja.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // solo contiene el dibujo del QR
-    caja.append(h('div', {}, h('b', {}, e.nombre), `Grupo ${e.grupo}`, h('br'), window.CONFIG.colegio || ''));
-    return caja;
+    const codigo = h('div', { className: 'qr' });
+    codigo.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // solo contiene el dibujo del QR
+    return h('div', { className: 'carne' },
+      h('div', { className: 'franja' }, logo('colegio', 'c-colegio'), h('span', {}, COLEGIO), logo('iglesiaBlanco', 'c-iglesia')),
+      h('div', { className: 'datos' }, codigo, h('div', {}, h('b', {}, e.nombre), h('span', {}, `Grupo ${e.grupo}`), h('small', {}, 'Carné de asistencia')),
+        logo('iglesia', 'c-agua')));
   });
   pantalla({ nombre: 'carnes' },
     barra('Carnés QR', `${carnes.length} estudiantes`, verClases),
@@ -581,6 +638,140 @@ function verCarnes(grupo) {
       h('div', { className: 'dos no-imprimir' }, h('label', {}, 'Grupo', elegir),
         h('button', { className: 'fuerte', onclick: () => print() }, 'Imprimir')),
       h('div', { className: 'carnes' }, carnes)));
+}
+
+/* ---------- Informes ---------- */
+
+/** 7A, 7-1, 7°B y 701 son de 7; 1101 es de 11; "Sexto A" es de Sexto. */
+function gradoDe(grupo) {
+  const g = grupo.trim();
+  if (/^\d{3,4}$/.test(g)) return String(Number(g.slice(0, -2)));
+  const n = /^(\d+)/.exec(g);
+  if (n) return String(Number(n[1]));
+  return g.replace(/[\s-]+([A-Za-z]|\d{1,2})$/, '') || g;
+}
+const porciento = (a, b) => b ? Math.round(100 * a / b) : 0;
+const enOrden = (a, b) => a.localeCompare(b, 'es', { numeric: true });
+function nombreMes(mes) {
+  const [a, m] = mes.split('-').map(Number), t = new Date(a, m - 1, 1).toLocaleDateString('es', { month: 'long', year: 'numeric' });
+  return t[0].toUpperCase() + t.slice(1);
+}
+function ultimosMeses() {
+  const d = new Date();
+  return Array.from({ length: 12 }, (_, i) => hoy(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
+}
+function informeDemo() {
+  return { clases: datos.clases.map((c, i) => ({ ...c, dias: 12 - i,
+    asistencias: Object.fromEntries(delGrupo(c.grupo).map((e, j) => [e.codigo, Math.max(3, 12 - i - (j * 7 + i * 3) % 6)])) })) };
+}
+/** Une los conteos del servidor con la lista actual: quien ya no está en la lista no cuenta. */
+function calcular(clases) {
+  return clases.map(c => {
+    const alumnos = delGrupo(c.grupo).map(e => ({ ...e, n: c.asistencias[e.codigo] || 0 }));
+    return { ...c, alumnos, asistio: alumnos.reduce((t, e) => t + e.n, 0), posibles: alumnos.length * c.dias };
+  }).filter(c => c.alumnos.length).sort((a, b) => enOrden(a.grupo, b.grupo) || enOrden(a.materia, b.materia));
+}
+function sumar(clases, clave) {
+  const r = new Map();
+  for (const c of clases) {
+    const k = clave(c), t = r.get(k) || { nombre: k, asistio: 0, posibles: 0 };
+    t.asistio += c.asistio; t.posibles += c.posibles;
+    r.set(k, t);
+  }
+  return [...r.values()].sort((a, b) => enOrden(a.nombre, b.nombre));
+}
+
+async function verInforme(tipo, mes = hoy().slice(0, 7)) {
+  const admin = tipo === 'informes';
+  const elegirMes = h('select', { onchange: () => verInforme(tipo, elegirMes.value) },
+    ultimosMeses().map(m => h('option', { value: m, selected: m === mes }, nombreMes(m))));
+  const zona = h('div', { className: 'informe', role: 'status' }, h('p', { className: 'vacio' }, 'Calculando el informe…'));
+  const estaVista = { nombre: tipo };
+  pantalla(estaVista,
+    barra(admin ? 'Informe mensual' : 'Mejor asistencia', COLEGIO, verClases), lineaEstado(),
+    h('main', { className: 'cuerpo' },
+      h('div', { className: 'solo-imprimir' }, h('h1', {}, COLEGIO), h('p', {}, `${admin ? 'Informe de asistencia' : 'Mejor asistencia'}, ${nombreMes(mes)}`)),
+      h('label', { className: 'no-imprimir' }, 'Mes', elegirMes), zona));
+  let clases;
+  try {
+    await sincronizar(); // que el informe incluya lo que falta por enviar
+    clases = calcular((DEMO ? informeDemo() : await enTurno(() => pedir('informe', { mes }))).clases);
+  } catch (e) {
+    if (e.codigo === 'credenciales') return claveVencida(sesion && sesion.usuario);
+    if (vista !== estaVista) return;
+    const viejo = e.codigo === 'peticion';
+    return zona.replaceChildren(h('p', { className: 'vacio' }, viejo
+      ? 'Falta actualizar el programa en Google: pegue el nuevo Codigo.gs en Apps Script y publique una nueva versión.' : `${e.message}.`),
+      h('button', { onclick: () => verInforme(tipo, mes) }, 'Intentar de nuevo'));
+  }
+  if (vista !== estaVista) return;
+  if (!clases.length) return zona.replaceChildren(h('p', { className: 'vacio' }, `No hay asistencias registradas en ${nombreMes(mes).toLowerCase()}.`));
+  zona.replaceChildren(...(admin ? partesInforme(clases, mes) : [bloqueTop(clases, false)]));
+}
+
+function barraPorciento(t, clase) {
+  const v = porciento(t.asistio, t.posibles);
+  return h('div', { className: `dato ${clase}`, title: `${t.nombre}: ${t.asistio} asistencias de ${t.posibles} posibles` },
+    h('span', { className: 'nombre' }, t.nombre),
+    h('span', { className: 'riel' }, h('span', { className: 'relleno', style: `width:${v}%` })),
+    h('b', {}, `${v} %`));
+}
+const rotuloGrado = g => /^\d+$/.test(g) ? `Grado ${g}` : g;
+
+function partesInforme(clases, mes) {
+  const total = sumar(clases, () => 'total')[0], grados = sumar(clases, c => gradoDe(c.grupo));
+  const dictadas = clases.reduce((t, c) => t + c.dias, 0);
+  return [
+    h('section', { className: 'resumen' },
+      h('strong', {}, `${porciento(total.asistio, total.posibles)} %`),
+      h('p', {}, `de asistencia en ${nombreMes(mes).toLowerCase()}`),
+      h('p', {}, `${dictadas} ${dictadas === 1 ? 'clase dictada' : 'clases dictadas'}, ${new Set(clases.flatMap(c => c.alumnos.map(e => e.codigo))).size} estudiantes`)),
+    h('section', { className: 'tarjeta' }, h('h2', {}, 'Asistencia por grado'),
+      grados.map(g => {
+        const grupos = sumar(clases.filter(c => gradoDe(c.grupo) === g.nombre), c => c.grupo);
+        return h('div', { className: 'grado' }, barraPorciento({ ...g, nombre: rotuloGrado(g.nombre) }, 'principal'),
+          (grupos.length > 1 || grupos[0].nombre !== g.nombre) && grupos.map(x => barraPorciento(x, 'menor')));
+      })),
+    bloqueTop(clases, true),
+    h('div', { className: 'dos no-imprimir' }, h('button', { onclick: () => print() }, 'Imprimir'),
+      h('button', { onclick: () => descargarInforme(clases, mes) }, 'Descargar detalle')),
+    h('p', { className: 'nota' }, 'El porcentaje compara las asistencias registradas con las posibles: los días en que se pasó lista en cada clase por los estudiantes del grupo.')
+  ];
+}
+
+function bloqueTop(clases, conTodas) {
+  const lista = h('ol', { className: 'top' }), resto = h('p', { className: 'nota' });
+  const elegir = h('select', { onchange: pintar }, conTodas && h('option', { value: '' }, 'Todas las clases'),
+    clases.map(c => h('option', { value: c.id }, `${c.materia}, ${c.grupo}`)));
+  function pintar() {
+    const mias = elegir.value ? clases.filter(c => c.id === elegir.value) : clases, suma = new Map();
+    for (const c of mias) for (const e of c.alumnos) {
+      const t = suma.get(e.codigo) || { nombre: e.nombre, grupo: e.grupo, n: 0, de: 0 };
+      t.n += e.n; t.de += c.dias;
+      suma.set(e.codigo, t);
+    }
+    // Entre grupos distintos lo justo es el porcentaje: no todos tienen las mismas clases.
+    const orden = [...suma.values()].filter(e => e.n).sort((a, b) => b.n / b.de - a.n / a.de || b.n - a.n || enOrden(a.nombre, b.nombre));
+    const igual = (a, b) => a.n * b.de === b.n * a.de;
+    let puesto = 0;
+    const filas = orden.slice(0, 10).map((e, i) => {
+      if (!i || !igual(e, orden[i - 1])) puesto = i + 1;
+      return h('li', { className: puesto <= 3 ? 'oro' : '' }, h('span', { className: 'puesto' }, String(puesto)),
+        h('span', { className: 'quien' }, e.nombre, h('small', {}, `${e.grupo}, ${e.n} de ${e.de} clases`)),
+        h('b', {}, `${porciento(e.n, e.de)} %`));
+    });
+    lista.replaceChildren(...filas);
+    const empatados = orden.length > 10 ? orden.slice(10).filter(e => igual(e, orden[9])).length : 0;
+    resto.textContent = empatados ? `Hay ${empatados} más con la misma asistencia que el último de la lista.` : '';
+    resto.hidden = !empatados;
+  }
+  pintar();
+  return h('section', { className: 'tarjeta' }, h('h2', {}, 'Los que más asisten'), h('label', {}, 'Clase', elegir), lista, resto);
+}
+
+function descargarInforme(clases, mes) {
+  guardarCSV(`informe de asistencia ${mes}.csv`, [['Mes', 'Grado', 'Grupo', 'Materia', 'Estudiante', 'Clases dictadas', 'Asistió', 'Faltó', '% asistencia'],
+    ...clases.flatMap(c => c.alumnos.map(e => [mes, gradoDe(c.grupo), c.grupo, c.materia, e.nombre, c.dias, e.n, c.dias - e.n, porciento(e.n, c.dias)]))]);
 }
 
 /* ---------- Inicio ---------- */

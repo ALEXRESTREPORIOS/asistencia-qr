@@ -2,5 +2,5 @@
 // (termina en /exec). Mientras esté vacía, la aplicación funciona en modo demostración.
 window.CONFIG = {
   servidor: 'https://script.google.com/macros/s/AKfycbyM5GRsao2gkzxF5qzC_mx9OrkAk7w9XPnJNBQPbyAZlrOt03e93UR6mpzzt3qKEH6U/exec',
-  colegio: 'Asistencia QR'
+  colegio: 'Corporación Educativa Adventista'
 };

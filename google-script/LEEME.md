@@ -18,7 +18,7 @@ No necesita GitHub ni otro alojamiento: son dos archivos que se pegan en Apps Sc
 | Hoja | Qué escribir |
 |---|---|
 | Estudiantes | Nombre completo y Grupo. Deje vacío el Código. |
-| Docentes | Usuario (corto, sin espacios) y Nombre. Deje vacía la Clave. En Rol, `coordinador` solo para quien deba ver todas las clases. |
+| Docentes | Usuario (corto, sin espacios) y Nombre. Deje vacía la Clave. En Rol, `administrador` solo para quien deba ver todas las clases y el informe mensual. |
 | Clases | Una fila por clase: Usuario del docente, Materia y Grupo (escrito igual que en Estudiantes). |
 
 7. Menú **Asistencia QR > 2. Generar códigos y claves faltantes**.
