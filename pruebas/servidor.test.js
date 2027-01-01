@@ -68,5 +68,10 @@ test('desde la web no se pueden ejecutar las funciones del menú', () => {
 });
 test('la página lleva el nombre del colegio', () => {
   const { s } = armar(); s.g.COLEGIO = 'I. E. "La Paz" $& </script>';
-  const t = s.g.doGet().t; A.ok(t.includes('"I. E. \\"La Paz\\" $& \\u003c/script>"')); A.ok(!t.includes('__COLEGIO__'));
+  const t = s.g.doGet().t; A.ok(t.includes('"I. E. \\"La Paz\\" $& \\u003c/script\\u003e"')); A.ok(!t.includes('__COLEGIO__'));
+});
+test('abrir el enlace del carné no registra nada ni permite inyectar código', () => {
+  const { s, codigo, reg } = armar();
+  A.ok(s.g.doGet({ parameter: { c: codigo(0) } }).t.includes(`codigo: "${codigo(0)}"`)); A.equal(reg().length, 0);
+  const t = s.g.doGet({ parameter: { c: '</script><script>x()' } }).t; A.ok(!t.includes('<script>x()')); A.ok(!t.includes('__DIRECCION__'));
 });

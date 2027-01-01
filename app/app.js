@@ -43,12 +43,13 @@ function aviso(texto) {
 /* ---------- Datos guardados en el teléfono ---------- */
 
 const PRE = DEMO ? 'asisqr-demo:' : 'asisqr:';
+let sinDisco = false;
 const guardado = {
   leer(k, defecto) {
     try { return JSON.parse(localStorage.getItem(PRE + k)) ?? defecto; } catch (_) { return defecto; }
   },
   // Si el navegador no deja guardar, la aplicación sigue funcionando en memoria.
-  poner(k, v) { try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch (_) {} },
+  poner(k, v) { try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch (_) { sinDisco = true; } },
   quitar(k) { try { localStorage.removeItem(PRE + k); } catch (_) {} }
 };
 let sesion = guardado.leer('sesion', null); // {usuario, clave}
@@ -70,6 +71,13 @@ function cargarUsuario() {
 function guardarMarcas() {
   guardado.poner(deUsuario('cola'), cola);
   guardado.poner(deUsuario('marcas'), marcas);
+}
+// Cada carné escaneado con la cámara del teléfono abre otra pestaña: antes de cambiar algo
+// se vuelve a leer lo guardado, para no pisar lo que anotó otra pestaña.
+function recargar() {
+  if (sinDisco) return;
+  cola = guardado.leer(deUsuario('cola'), cola);
+  marcas = guardado.leer(deUsuario('marcas'), marcas);
 }
 const marcasDe = (fecha, claseId) => marcas[`${fecha}|${claseId}`] || (marcas[`${fecha}|${claseId}`] = {});
 const delGrupo = g => datos.estudiantes.filter(e => e.grupo === g).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -137,6 +145,7 @@ function sincronizar() {
         break;
       }
       if (!sesion || sesion.usuario !== usuario) return; // se reenviará; el servidor no duplica
+      recargar();
       const enviados = new Set(lote.map(o => o.id));
       cola = cola.filter(o => !enviados.has(o.id));
       const rechazos = r.resultados.filter(x => !x.ok);
@@ -182,6 +191,7 @@ function consultar(fecha, clase) {
     if (!sesion || sesion.usuario !== usuario) return;
     const r = await pedir('consultar', { fecha, claseId: clase.id });
     if (!sesion || sesion.usuario !== usuario) return;
+    recargar();
     const m = r.marcas;
     for (const o of cola) {
       if (o.fecha !== fecha || o.claseId !== clase.id) continue;
@@ -196,6 +206,7 @@ function consultar(fecha, clase) {
 /* ---------- Registrar asistencia ---------- */
 
 function anotar(op, clase, codigo, metodo) {
+  recargar();
   const fecha = hoy(), hora = horaAhora(), m = marcasDe(fecha, clase.id);
   if (op === 'quitar') delete m[codigo]; else m[codigo] = { hora, metodo };
   if (!DEMO) {
@@ -203,15 +214,22 @@ function anotar(op, clase, codigo, metodo) {
     cola.push({ id, op, fecha, hora, claseId: clase.id, codigo, metodo });
   }
   guardarMarcas();
+  recordarClase(clase);
   pintarEstado();
   enviarPronto();
+}
+
+/* El carné puede traer solo el código o un enlace a esta aplicación con el código (?c=...). */
+function codigoDe(texto) {
+  const m = /^https?:\/\/\S+[?&]c=([^&#\s]+)/.exec(texto.trim());
+  try { return m ? decodeURIComponent(m[1]) : texto.trim(); } catch (_) { return texto.trim(); }
 }
 
 let ultimaLectura = { codigo: '', t: 0 };
 function alLeer(texto) {
   if (vista.nombre !== 'clase') return;
   if (vista.fecha !== hoy()) return verClase(vista.clase); // pasó la medianoche
-  const codigo = texto.trim(), t = Date.now();
+  const codigo = codigoDe(texto), t = Date.now();
   // Mientras el mismo carné siga frente a la cámara no se vuelve a anunciar.
   const repetido = codigo === ultimaLectura.codigo && t - ultimaLectura.t < 2500;
   ultimaLectura = { codigo, t };
@@ -286,39 +304,87 @@ async function alTomarFoto() {
   refrescarLista();
 }
 
+function lienzoDe(img, x, y, w, a, lw, la) {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = lw; lienzo.height = la;
+  const ctx = lienzo.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, x, y, w, a, 0, 0, lw, la);
+  return { ctx };
+}
+
+/** Busca manchas compactas con mucho blanco y negro mezclado, que es como se ve un QR de lejos. */
+function zonasConQR(img) {
+  const W = img.naturalWidth, H = img.naturalHeight, e = Math.min(1, 1400 / Math.max(W, H)), C = 10;
+  const w = Math.round(W * e), a = Math.round(H * e), cols = Math.floor(w / C), filas = Math.floor(a / C);
+  const px = lienzoDe(img, 0, 0, W, H, w, a).ctx.getImageData(0, 0, w, a).data;
+  const mezcla = new Uint8Array(cols * filas);
+  for (let f = 0; f < filas; f++) for (let c = 0; c < cols; c++) {
+    let min = 255, max = 0;
+    for (let y = f * C; y < f * C + C; y++) for (let x = c * C; x < c * C + C; x++) {
+      const v = px[(y * w + x) * 4 + 1];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    mezcla[f * cols + c] = max - min > 60 ? 1 : 0;
+  }
+  // Exigir vecinas iguales borra líneas delgadas: bordes del carné, letras, vetas de la mesa.
+  const firme = new Uint8Array(cols * filas);
+  for (let f = 1; f < filas - 1; f++) for (let c = 1; c < cols - 1; c++) {
+    let n = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += mezcla[(f + i) * cols + c + j];
+    firme[f * cols + c] = n >= 7 ? 1 : 0;
+  }
+  const zonas = [];
+  for (let k = 0; k < firme.length; k++) {
+    if (firme[k] !== 1) continue;
+    let x0 = cols, x1 = 0, y0 = filas, y1 = 0, n = 0;
+    const pila = [k];
+    firme[k] = 2;
+    while (pila.length) {
+      const q = pila.pop(), c = q % cols, f = (q - c) / cols;
+      n++;
+      x0 = Math.min(x0, c); x1 = Math.max(x1, c); y0 = Math.min(y0, f); y1 = Math.max(y1, f);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const v = (f + i) * cols + c + j;
+        if (firme[v] === 1) { firme[v] = 2; pila.push(v); }
+      }
+    }
+    const an = x1 - x0 + 1, al = y1 - y0 + 1;
+    if (n < 12 || Math.max(an, al) > 2.5 * Math.min(an, al)) continue;
+    zonas.push({ n, x: (x0 - 1) * C / e, y: (y0 - 1) * C / e, w: (an + 2) * C / e, h: (al + 2) * C / e });
+  }
+  return zonas.sort((p, q) => q.n - p.n).slice(0, 60);
+}
+
 async function codigosEnFoto(archivo) {
   const url = URL.createObjectURL(archivo), img = new Image(), hallados = new Set();
   try {
     img.src = url;
     await img.decode();
     if (window.BarcodeDetector) {
-      try { for (const c of await new BarcodeDetector({ formats: ['qr_code'] }).detect(img)) hallados.add(c.rawValue.trim()); } catch (_) {}
+      try { for (const c of await new BarcodeDetector({ formats: ['qr_code'] }).detect(img)) hallados.add(codigoDe(c.rawValue)); } catch (_) {}
       if (hallados.size) return [...hallados];
     }
-    const lienzo = document.createElement('canvas'), ctx = lienzo.getContext('2d', { willReadFrequently: true });
-    // jsQR ve un código a la vez: se busca en la foto entera y luego por zonas que se
-    // traslapan, tapando cada código encontrado para dar con el siguiente.
-    for (const partes of [1, 2, 3, 4]) {
-      const lado = Math.max(img.naturalWidth, img.naturalHeight), escala = Math.min(1, (partes === 1 ? 900 : 620 * partes) / lado);
-      const w = Math.round(img.naturalWidth * escala), a = Math.round(img.naturalHeight * escala);
-      if (partes > 1 && lado < 620 * (partes - 1)) break;
-      lienzo.width = w; lienzo.height = a;
-      ctx.drawImage(img, 0, 0, w, a);
-      const pasos = partes === 1 ? 1 : partes * 2 - 1;
-      const zw = Math.ceil(w / partes), za = Math.ceil(a / partes);
-      for (let i = 0; i < pasos; i++) for (let j = 0; j < pasos; j++) {
-        const x = Math.min(w - zw, Math.floor(j * zw / 2)), y = Math.min(a - za, Math.floor(i * za / 2));
-        for (let k = 0; k < 8; k++) {
-          const d = ctx.getImageData(x, y, zw, za), c = jsQR(d.data, zw, za, { inversionAttempts: 'dontInvert' });
-          if (!c) break;
-          if (c.data) hallados.add(c.data.trim());
-          const l = c.location, esquinas = [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner];
-          ctx.fillStyle = '#fff'; ctx.beginPath();
-          esquinas.forEach(q => ctx.lineTo(x + q.x, y + q.y));
-          ctx.fill();
-        }
-        await new Promise(ok => setTimeout(ok));
+    // jsQR lee un código a la vez: se ubica cada QR en la foto y se lee su recorte.
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const leerZona = (x, y, w, a, lado) => {
+      const e = Math.min(1.5, lado / Math.max(w, a)), lw = Math.round(w * e), la = Math.round(a * e);
+      const { ctx } = lienzoDe(img, x, y, w, a, lw, la);
+      const c = jsQR(ctx.getImageData(0, 0, lw, la).data, lw, la, { inversionAttempts: 'dontInvert' });
+      if (c && c.data) hallados.add(codigoDe(c.data));
+      return !!(c && c.data);
+    };
+    for (const z of zonasConQR(img)) {
+      for (const [margen, lado] of [[0.12, 500], [0.3, 800], [0.05, 360]]) {
+        const m = Math.max(z.w, z.h) * margen, x = Math.max(0, z.x - m), y = Math.max(0, z.y - m);
+        if (leerZona(x, y, Math.min(W, z.x + z.w + m) - x, Math.min(H, z.y + z.h + m) - y, lado)) break;
       }
+      await new Promise(ok => setTimeout(ok));
+    }
+    // Repaso por cuadrantes, por si alguno no se pudo ubicar.
+    if (!hallados.size) {
+      leerZona(0, 0, W, H, 900);
+      for (const f of [0, 0.25, 0.5]) for (const c of [0, 0.25, 0.5]) leerZona(W * c, H * f, W / 2, H / 2, 800);
     }
     return [...hallados];
   } finally { URL.revokeObjectURL(url); }
@@ -413,10 +479,50 @@ async function encenderCamara() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { apagarCamara(); return; }
+  if (sesion) { recargar(); refrescarLista(); }
   sincronizar();
   if (vista.nombre !== 'clase' || !vista.enVivo) return;
   if (vista.fecha !== hoy()) verClase(vista.clase); else encenderCamara();
 });
+
+/* ---------- Carné abierto con la cámara del teléfono ----------
+   El QR es un enlace. Por sí solo no registra nada: hace falta que en este teléfono haya
+   entrado un docente. Se usa la clase que tenía abierta; si pasó una hora, se pregunta. */
+
+let pendiente = (EN_GOOGLE && window.CONFIG.codigo) || '';
+const yaUsado = {
+  // Al recargar o restaurar una pestaña vieja no se debe registrar otra vez.
+  leer() { try { return sessionStorage.getItem(PRE + 'usado') === pendiente; } catch (_) { return false; } },
+  poner(c) { try { sessionStorage.setItem(PRE + 'usado', c); } catch (_) {} }
+};
+if (pendiente && yaUsado.leer()) pendiente = '';
+
+function recordarClase(clase) { guardado.poner(deUsuario('activa'), { id: clase.id, t: Date.now() }); }
+function soltarPendiente() { yaUsado.poner(pendiente); pendiente = ''; }
+const buscarPendiente = () => datos.estudiantes.find(e => e.codigo === pendiente);
+
+async function abrirInicio() {
+  if (!pendiente) return verClases();
+  if (!buscarPendiente()) { try { await actualizarDatos(); } catch (_) {} } // quizá es un estudiante nuevo
+  if (!sesion) return;
+  const est = buscarPendiente();
+  if (!est) {
+    soltarPendiente(); verClases();
+    return aviso('Código no reconocido: no está en las listas de sus grupos.');
+  }
+  const activa = guardado.leer(deUsuario('activa'), null);
+  const clase = activa && Date.now() - activa.t < 36e5 && hoy(new Date(activa.t)) === hoy() && datos.clases.find(c => c.id === activa.id);
+  if (clase && clase.grupo === est.grupo) registrarPendiente(clase); else verClases();
+}
+function registrarPendiente(clase) {
+  const codigo = pendiente;
+  soltarPendiente();
+  verClase(clase);
+  const r = registrar(codigo);
+  mostrar(r.tipo, r.titulo, r.detalle.replace(/^Presente/, `Presente en ${clase.materia}`));
+  tono(r.tipo !== 'no');
+  refrescarLista();
+}
 
 /* ---------- Pantallas ---------- */
 
@@ -461,7 +567,7 @@ function verEntrada(usuario = '', texto = '') {
     try {
       await actualizarDatos();
       guardado.poner('sesion', sesion);
-      verClases();
+      abrirInicio();
       sincronizar();
     } catch (e) {
       sesion = null; datos = null; cola = []; marcas = {};
@@ -471,23 +577,24 @@ function verEntrada(usuario = '', texto = '') {
   }
   pantalla({ nombre: 'entrada' }, h('main', { className: 'entrada' },
     h('div', {}, h('h1', {}, window.CONFIG.colegio || 'Asistencia QR'),
-      h('p', {}, DEMO ? 'Pruebe la aplicación con un grupo inventado.' : 'Tome la asistencia escaneando el carné de cada estudiante.')),
+      h('p', {}, DEMO ? 'Pruebe la aplicación con un grupo inventado.' : pendiente ? 'Este es un carné de asistencia. Solo el docente puede registrarlo: entre para hacerlo.' : 'Tome la asistencia escaneando el carné de cada estudiante.')),
     h('form', { onsubmit: entrar }, !DEMO && [h('label', {}, 'Usuario', u), h('label', {}, 'Clave', c)], error, boton)));
 }
 
 function verClases() {
-  const f = hoy();
-  const filas = datos.clases.map(clase => {
+  const f = hoy(), est = pendiente && buscarPendiente();
+  const filas = datos.clases.filter(c => !est || c.grupo === est.grupo).map(clase => {
     const m = marcasDe(f, clase.id), lista = delGrupo(clase.grupo);
     const n = lista.filter(e => m[e.codigo]).length;
-    return h('button', { className: 'clase', onclick() { prepararAudio(); verClase(clase); } },
+    return h('button', { className: 'clase', onclick() { prepararAudio(); if (est) registrarPendiente(clase); else verClase(clase); } },
       h('span', {}, h('b', {}, clase.materia), h('small', {}, `Grupo ${clase.grupo}`)),
       h('span', { className: 'cuenta' }, n ? `${n} de ${lista.length}` : `${lista.length} ${lista.length === 1 ? "estudiante" : "estudiantes"}`));
   });
   pantalla({ nombre: 'clases' },
     barra(datos.docente.nombre, fechaLarga(f), null, h('button', { onclick: salir }, 'Salir')),
     lineaEstado(),
-    h('main', { className: 'cuerpo' }, h('h2', {}, '¿Qué clase empieza?'), filas,
+    h('main', { className: 'cuerpo' }, h('h2', {}, est ? `¿A qué clase entra ${est.nombre}?` : '¿Qué clase empieza?'), filas,
+      est && h('button', { onclick() { soltarPendiente(); verClases(); } }, 'No registrar'),
       !filas.length && h('p', { className: 'vacio' }, 'No tiene clases asignadas. Pida que las agreguen en la hoja “Clases”.'),
       datos.estudiantes.length > 0 && h('button', { onclick: () => verCarnes() }, 'Ver e imprimir carnés QR')));
 }
@@ -521,7 +628,7 @@ function verClase(clase, fecha = hoy()) {
         h('div', { className: 'dos' }, h('label', {}, 'Ver otro día', dia),
           h('button', { style: 'min-height:48px', onclick: descargar }, 'Descargar lista')))));
   refrescarLista();
-  if (enVivo) encenderCamara();
+  if (enVivo) { recordarClase(clase); encenderCamara(); }
   consultar(fecha, clase).then(() => { if (vista === estaVista) refrescarLista(); }, e => {
     if (e.codigo === 'credenciales') return claveVencida(sesion && sesion.usuario);
     if (vista === estaVista && (!enVivo || e.codigo !== 'red')) aviso(`${e.message}. Se muestra lo guardado en este teléfono.`);
@@ -567,9 +674,10 @@ function verCarnes(grupo) {
   const grupos = [...new Set(datos.estudiantes.map(e => e.grupo))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   grupo = grupo || grupos[0];
   const elegir = h('select', { onchange: () => verCarnes(elegir.value) }, grupos.map(g => h('option', { value: g, selected: g === grupo }, g)));
+  const enlace = EN_GOOGLE && /^https:\/\/\S+\/exec$/.test(window.CONFIG.direccion) ? window.CONFIG.direccion : '';
   const carnes = delGrupo(grupo).map(e => {
     const qr = qrcode(0, 'M');
-    qr.addData(e.codigo); qr.make();
+    qr.addData(enlace ? `${enlace}?c=${encodeURIComponent(e.codigo)}` : e.codigo); qr.make();
     const caja = h('div', { className: 'carne' });
     caja.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); // solo contiene el dibujo del QR
     caja.append(h('div', {}, h('b', {}, e.nombre), `Grupo ${e.grupo}`, h('br'), window.CONFIG.colegio || ''));
@@ -589,7 +697,7 @@ if (!EN_GOOGLE && 'serviceWorker' in navigator && location.protocol.startsWith('
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (sesion) cargarUsuario();
 if (sesion && datos) {
-  verClases();
+  abrirInicio();
   sincronizar();
   const usuario = sesion.usuario;
   actualizarDatos().then(() => { if (vista.nombre === 'clases') verClases(); else refrescarLista(); },

@@ -10,7 +10,7 @@ const qrcode = require('../app/lib/qrcode.js'), T = path.resolve(process.argv[2]
   s.g.generarFaltantes(); s.g.enWeb = true;
   const cods = s.hojas.Estudiantes.d.slice(5).map(f => f[0]), luz = s.hojas.Estudiantes.d[3][0];
   const matriz = t => { const q = qrcode(0, 'M'); q.addData(t); q.make(); const n = q.getModuleCount(); return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +q.isDark(i, j))); };
-  fs.writeFileSync(`${T}/m.json`, JSON.stringify([...cods, luz].map(matriz)));
+  fs.writeFileSync(`${T}/m.json`, JSON.stringify([...cods, luz].map(c => `${s.g.ScriptApp.getService().getUrl()}?c=${c}`).map(matriz)));
   execFileSync('python3', ['-c', `
 import json,sys,random
 from PIL import Image,ImageFilter
@@ -48,5 +48,25 @@ foto([0],1,1400,'uno.jpg');foto(range(6),2,760,'seis.jpg');foto(range(12),3,540,
   A.equal(reg(), N); A.equal(await f.getByText('Presentes (12)').count(), 1);
   const [d] = await Promise.all([p.waitForEvent('download'), f.getByRole('button', { name: 'Descargar lista' }).click()]); A.ok(await d.path());
   await p.reload(); await f.getByText('12 de 12').waitFor(); A.deepEqual(errores, []);
-  console.log('ok versión Google'); await nav.close(); srv.close();
+  console.log('ok foto');
+
+  // El carné es un enlace: cada lectura con la cámara del teléfono abre otra pestaña
+  const quien = i => s.hojas.Estudiantes.d[i + 1][0], filas = () => s.hojas.Registros.d.slice(1).map(x => `${x[3]}/${x[5]}`);
+  const hasta = async (ok, m) => { for (let i = 0; i < 80; i++) { if (ok()) return; await p.waitForTimeout(150); } throw new Error(m + filas()); };
+  const abrir = async (cod, ctx = c) => { const t = await ctx.newPage(); t.on('pageerror', e => errores.push(e.message)); await t.goto(`http://localhost:8125/google?c=${cod}`); return [t, t.frameLocator('iframe')]; };
+  const ajeno = await nav.newContext(), [x1, x] = await abrir(quien(0), ajeno); // el propio estudiante
+  await x.getByText('Solo el docente puede registrarlo').waitFor(); A.equal(reg(), N); await x1.close();
+  let [t1, t] = await abrir(quien(0)); // es de 7A y la clase abierta es 9A: pregunta
+  await t.getByText('¿A qué clase entra Pérez, Ana?').waitFor(); await t1.screenshot({ path: `${T}/g-pregunta.png` });
+  await t.getByRole('button', { name: /Inglés.*7A/ }).click(); await t.getByText('Presente en Inglés').waitFor(); await t1.screenshot({ path: `${T}/g-enlace.png` });
+  const [t2, v] = await abrir(quien(1)); await v.getByText('Presente en Inglés').waitFor(); // ya no pregunta
+  await v.getByText('Presentes (2)').waitFor(); await hasta(() => filas().length === N + 2, 'enlace ');
+  await t2.reload(); await v.getByText('¿Qué clase empieza?').waitFor(); // recargar no repite
+  const [t3, w] = await abrir('NOEXISTE'); await w.getByText('Código no reconocido').waitFor(); A.equal(reg(), N + 2);
+  // Dos lecturas seguidas sin red no se pisan
+  await t.getByRole('button', { name: /Presentes/ }).click(); await v.getByRole('button', { name: /Inglés.*7B/ }).click(); await v.getByText('Faltan (1)').waitFor();
+  await c.setOffline(true);
+  await t.getByRole('button', { name: /Quitar a Pérez/ }).click(); await v.getByRole('button', { name: /Marcar presente a Zapata/ }).click();
+  await c.setOffline(false); await hasta(() => filas().includes('Inglés/Zapata, Luz') && !filas().includes('Inglés/Pérez, Ana'), 'pestañas ');
+  A.deepEqual(errores, []); console.log('ok carné como enlace'); await nav.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

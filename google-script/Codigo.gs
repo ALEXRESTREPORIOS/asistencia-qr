@@ -104,15 +104,30 @@ function actualizarResumen() {
 
 /* ---------- Peticiones de la aplicación ---------- */
 
-/** Entrega la aplicación si el proyecto tiene el archivo Index (versión solo Google). */
-function doGet() {
+/**
+ * Entrega la aplicación si el proyecto tiene el archivo Index (versión solo Google).
+ * Con ?c=CODIGO (el QR del carné) la abre con ese estudiante. Abrir el enlace NO registra
+ * nada por sí mismo: la aplicación exige que haya entrado un docente.
+ */
+function doGet(e) {
   var html;
   try { html = HtmlService.createHtmlOutputFromFile('Index').getContent(); }
-  catch (e) { return json_({ ok: true, mensaje: 'Servidor de Asistencia QR funcionando' }); }
-  var nombre = JSON.stringify(COLEGIO).replace(/</g, '\\u003c');
-  return HtmlService.createHtmlOutput(html.replace('"__COLEGIO__"', function () { return nombre; }))
+  catch (error) { return json_({ ok: true, mensaje: 'Servidor de Asistencia QR funcionando' }); }
+  var codigo = String((e && e.parameter && e.parameter.c) || '').slice(0, 60);
+  html = poner_(html, '__COLEGIO__', COLEGIO);
+  html = poner_(html, '__CODIGO__', codigo);
+  html = poner_(html, '__DIRECCION__', ScriptApp.getService().getUrl() || '');
+  return HtmlService.createHtmlOutput(html)
     .setTitle(COLEGIO)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Escribe un valor dentro del código de la página sin que pueda romperlo ni ejecutarse. */
+function poner_(html, marca, valor) {
+  var seguro = JSON.stringify(valor).replace(/[<>\u2028\u2029]/g, function (c) {
+    return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+  return html.replace('"' + marca + '"', function () { return seguro; });
 }
 
 /** Peticiones desde la aplicación alojada en otra dirección. */

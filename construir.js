@@ -13,7 +13,7 @@ ${leer('app/estilos.css')}</style>
 <body>
 <div id="app"></div>
 <div id="aviso" role="status" aria-live="polite"></div>
-<script>window.CONFIG = { servidor: "", colegio: "__COLEGIO__" };</script>
+<script>window.CONFIG = { servidor: "", colegio: "__COLEGIO__", codigo: "__CODIGO__", direccion: "__DIRECCION__" };</script>
 <script>${chico('app/lib/jsQR.js')}</script>
 <script>${chico('app/lib/qrcode.js')}</script>
 <script>${chico('app/app.js')}</script>
