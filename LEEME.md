@@ -90,10 +90,9 @@ grupo e imprima. Cada carné tiene el tamaño de una tarjeta bancaria.
 
 ## Logos
 
-Están en `app/logos`. El del colegio debe llamarse `colegio.png` (cuadrado, fondo transparente,
-unos 500 x 500 píxeles): con **Add file > Upload files** en GitHub aparece solo en la
-aplicación y los carnés. El símbolo de la Iglesia proviene de `alps-library`, la biblioteca de
-diseño de adventistchurch; es una marca registrada y su uso sigue las normas de
+Están en `app/logos`. Para cambiar uno, suba otro con el mismo nombre (**Add file > Upload files**):
+`colegio.png` e `iglesia.png`. `iglesia-blanco.svg`, para los fondos azules, proviene de
+`alps-library`, la biblioteca de diseño de adventistchurch. El símbolo de la Iglesia es una marca registrada y su uso sigue las normas de
 identity.adventist.org.
 
 ## Conviene saber

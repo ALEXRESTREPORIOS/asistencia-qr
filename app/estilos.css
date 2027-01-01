@@ -1,4 +1,4 @@
-:root{--fondo:#f3f6fb;--hoja:#fff;--tinta:#12203a;--suave:#51607a;--linea:#d3dceb;--tablero:#123f7d;--noche:#0d2f63;--oro:#c9a227;--oro-claro:#e8c766;--si:#1c7a4f;--ojo:#7a4b00;--ojo-f:#fdf0cf;--no:#a92b22;--no-f:#fbe0dd}
+:root{--fondo:#f3f6fb;--hoja:#fff;--tinta:#12203a;--suave:#51607a;--linea:#d3dceb;--tablero:#102747;--noche:#0a1b33;--oro:#d0ae24;--oro-claro:#e8c766;--si:#1c7a4f;--ojo:#7a4b00;--ojo-f:#fdf0cf;--no:#a92b22;--no-f:#fbe0dd}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -13,10 +13,10 @@ header{background:var(--tablero);border-bottom:3px solid var(--oro);color:#fff;p
 header div{flex:1;min-width:0}
 header h1{font-size:19px;line-height:1.25;overflow-wrap:anywhere}
 header p{font-size:14px;color:#cbdaf2}
-header button{background:transparent;border-color:#6d8fc4;color:#fff;white-space:nowrap}
+header button{background:transparent;border-color:#5f7ba6;color:#fff;white-space:nowrap}
 .estado{padding:8px 16px;border-radius:8px;font-size:14px;background:var(--ojo-f);color:var(--ojo)}
 .cuerpo{padding:16px;display:grid;gap:12px}
-.entrada{position:relative;background:var(--fondo);border-radius:22px 22px 0 0;margin-top:-22px;padding:28px 24px 24px;display:grid;gap:20px;min-height:60dvh;align-content:start}
+.entrada{position:relative;background:linear-gradient(var(--fondo) 60%,#f3f6fb00);border-radius:22px 22px 0 0;margin-top:-22px;padding:28px 24px 24px;display:grid;gap:20px;min-height:60dvh;align-content:start}
 .entrada h2{font-size:24px}
 .entrada p{color:var(--suave)}
 form{display:grid;gap:14px}
@@ -58,7 +58,7 @@ input,select{min-height:48px;width:100%;border:1px solid #8fa0bb;border-radius:1
 #fondo{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .logo{display:block;object-fit:contain}
 #fondo .logo{position:absolute;will-change:transform}
-.f-iglesia{width:min(92vw,520px);right:-16vw;top:46vh;opacity:.07}
+.f-iglesia{width:min(92vw,520px);right:-16vw;top:46vh;opacity:.13}
 .f-colegio{width:min(64vw,380px);left:-10vw;top:88vh;opacity:.1;mix-blend-mode:multiply}
 .marca{position:absolute;display:block;background:var(--oro);border-radius:2px;will-change:transform}
 .m1{width:54px;height:4px;right:9vw;top:118vh}
@@ -70,10 +70,10 @@ input,select{min-height:48px;width:100%;border:1px solid #8fa0bb;border-radius:1
 .portada p{white-space:pre-line;color:#d5e1f5;margin-top:6px}
 .portada .texto{position:relative;will-change:transform}
 .p-iglesia{position:absolute;width:270px;right:-34px;top:-8px;opacity:.16;will-change:transform}
-.p-colegio{height:76px;width:76px;padding:6px;background:#fff;border-radius:50%;border:2px solid var(--oro);margin-bottom:12px}
+.p-colegio{height:96px;width:96px;padding:2px;background:#fff;border-radius:50%;border:2px solid var(--oro);margin-bottom:12px}
 .m3{width:46px;height:4px;left:24px;top:calc(20px + env(safe-area-inset-top))}
 .m4{width:4px;height:58px;right:10px;bottom:44px;background:var(--oro-claro)}
-.portada .salir{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top));background:#0d2f63cc;border-color:#6d8fc4;color:#fff}
+.portada .salir{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top));background:#0a1b33cc;border-color:#5f7ba6;color:#fff}
 .hoja{position:relative;border-radius:22px 22px 0 0;margin-top:-22px;background:linear-gradient(var(--fondo) 48px,#f3f6fb00 130px);padding-top:22px;min-height:calc(100dvh - 90px);align-content:start}
 .clase{border-left:4px solid var(--oro)}
 @media (prefers-reduced-motion:no-preference){
@@ -115,7 +115,7 @@ html{overflow-x:clip}
 .carne{background:#fff;color:#12203a;border:1px solid #8fa0bb;border-radius:10px;overflow:hidden;break-inside:avoid;display:flex;flex-direction:column;aspect-ratio:85.6/54;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .franja{background:var(--tablero);color:#fff;border-bottom:3px solid var(--oro);display:flex;align-items:center;gap:8px;padding:7px 10px;font-size:12px;font-weight:700;line-height:1.15;text-transform:uppercase}
 .franja span{flex:1}
-.c-colegio{width:30px;height:30px;background:#fff;border-radius:50%;padding:2px}
+.c-colegio{width:42px;height:42px;background:#fff;border-radius:50%;padding:1px;margin:-3px 0}
 .c-iglesia{width:32px;height:28px}
 .datos{position:relative;flex:1;min-height:0;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px}
 .qr{flex:none;height:100%;aspect-ratio:1;position:relative;z-index:1}
@@ -123,7 +123,7 @@ html{overflow-x:clip}
 .datos>div:nth-child(2){position:relative;z-index:1;min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
 .datos b{font-size:16px;line-height:1.15}
 .datos small{color:var(--suave)}
-.c-agua{position:absolute;right:-10px;bottom:-8px;width:120px;opacity:.09}
+.c-agua{position:absolute;right:-6px;bottom:2px;width:120px;opacity:.16}
 @media print{
  @page{size:letter;margin:10mm}
  body{background:#fff}#app{max-width:none;padding:0}

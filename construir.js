@@ -3,7 +3,7 @@ const fs = require('fs'), { transformSync } = require('esbuild');
 const leer = f => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
 const chico = f => transformSync(leer(f), { minify: true, charset: 'ascii', legalComments: 'none', target: 'es2020' }).code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const datosDe = (f, tipo) => fs.existsSync(`${__dirname}/app/logos/${f}`) ? `data:${tipo};base64,${fs.readFileSync(`${__dirname}/app/logos/${f}`).toString('base64')}` : '';
-const logos = JSON.stringify({ iglesia: datosDe('iglesia.svg', 'image/svg+xml'), iglesiaBlanco: datosDe('iglesia-blanco.svg', 'image/svg+xml'), colegio: datosDe('colegio.png', 'image/png') });
+const logos = JSON.stringify({ iglesia: datosDe('iglesia.png', 'image/png'), iglesiaBlanco: datosDe('iglesia-blanco.svg', 'image/svg+xml'), colegio: datosDe('colegio.png', 'image/png') });
 const html = `<!DOCTYPE html>
 <html lang="es">
 <head>

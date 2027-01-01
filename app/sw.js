@@ -1,8 +1,8 @@
 // Red primero (con límite de 3 s) y copia local si no hay señal.
-const CACHE = 'asistencia-v2';
+const CACHE = 'asistencia-v3';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'icono-192.png', 'icono-512.png', 'lib/jsQR.js', 'lib/qrcode.js'];
-const LOGOS = ['logos/iglesia.svg', 'logos/iglesia-blanco.svg', 'logos/colegio.png'];
+const LOGOS = ['logos/iglesia.png', 'logos/iglesia-blanco.svg', 'logos/colegio.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(ARCHIVOS).then(() =>
     // El logo del colegio puede no estar todavía.

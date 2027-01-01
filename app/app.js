@@ -8,7 +8,7 @@ const EN_GOOGLE = !!(window.google && google.script && google.script.run);
 // Agregar ?demo a la dirección abre la demostración aunque haya servidor.
 const DEMO = !EN_GOOGLE && (!SERVIDOR || /[?&]demo\b/.test(location.search));
 const COLEGIO = window.CONFIG.colegio || 'Asistencia QR';
-const LOGOS = { iglesia: 'logos/iglesia.svg', iglesiaBlanco: 'logos/iglesia-blanco.svg', colegio: 'logos/colegio.png', ...window.CONFIG.logos };
+const LOGOS = { iglesia: 'logos/iglesia.png', iglesiaBlanco: 'logos/iglesia-blanco.svg', colegio: 'logos/colegio.png', ...window.CONFIG.logos };
 const raiz = document.getElementById('app');
 
 /* ---------- Utilidades ---------- */
